@@ -166,18 +166,18 @@ var MATH_UNITS = {
  9:{上:['一元二次方程','二次函数','旋转','圆','概率初步'],下:['反比例函数','相似','锐角三角函数','投影与视图']}
 };
 var API_PRESETS = {
-  siliconflow:{ name:'硅基流动 SiliconFlow（推荐·手机可用）', baseUrl:'https://api.siliconflow.cn/v1', vision:'Qwen/Qwen3-VL-8B-Instruct', text:'Qwen/Qwen3-8B',
-    tip:'打开 cloud.siliconflow.cn 注册并实名 → 「API 密钥」新建 → 粘贴到下方。允许浏览器直连、国内速度快。视觉模型 Qwen3-VL-8B 按量计费（约每页作业 1~2 分钱），新用户有代金券可抵扣；文本模型 Qwen3-8B 免费。' },
+  siliconflow:{ name:'硅基流动 SiliconFlow（文本可用·视觉受限）', baseUrl:'https://api.siliconflow.cn/v1', vision:'Qwen/Qwen3-VL-8B-Instruct', text:'Qwen/Qwen3-8B',
+    tip:'⚠️ 实测其 Qwen3-VL 视觉网关拒收 base64 图片（报 20015 invalid image url），手机网页拍照批改会失败；文本出题/建议仍可用。拍照批改请切换火山方舟或 OpenRouter（二者收 base64 且允许浏览器直连）。' },
   zhipu:{ name:'智谱开放平台（模型免费，但需代理）', baseUrl:'https://open.bigmodel.cn/api/paas/v4', vision:'glm-4.6v-flash', text:'glm-4.7-flash',
-    tip:'⚠️ 智谱接口不允许浏览器跨域直连，在本网页内直接调用会报「网络请求失败」。模型虽免费，但手机网页使用需自建 CORS 代理转发，较麻烦；推荐改用硅基流动。' },
-  ark:{ name:'火山方舟（豆包视觉·手机可用）', baseUrl:'https://ark.cn-beijing.volces.com/api/v3', vision:'doubao-1-5-vision-pro-32k-250115', text:'doubao-1-5-lite-32k-250115',
-    tip:'打开 console.volcengine.com/ark 开通模型 → 创建 API Key → 粘贴。允许浏览器直连。模型名填你开通的模型 ID 或推理接入点 ep- 开头的 ID，按量计费。' },
+    tip:'⚠️ 智谱接口不允许浏览器跨域直连，在本网页内直接调用会报「网络请求失败」。模型虽免费，但手机网页使用需自建 CORS 代理转发，较麻烦；推荐改用火山方舟。' },
+  ark:{ name:'火山方舟（豆包视觉·推荐·手机可用）', baseUrl:'https://ark.cn-beijing.volces.com/api/v3', vision:'doubao-1-5-vision-pro-32k-250115', text:'doubao-1-5-lite-32k-250115',
+    tip:'打开 console.volcengine.com/ark 开通模型 → 创建 API Key → 粘贴。支持 base64 图片、允许浏览器直连，手机网页拍照批改可用。模型名填你开通的模型 ID 或 ep- 开头的推理接入点 ID，按量计费（新用户有免费额度）。' },
   custom:{ name:'自定义（OpenAI 兼容接口）', baseUrl:'', vision:'', text:'', tip:'填写兼容 OpenAI /chat/completions 的服务地址（含 /v1）、视觉与文本模型名、密钥。需服务端允许浏览器跨域调用。' }
 };
 
 /* ================= 全局状态 ================= */
 var S = {
-  settings:{ api:{provider:'siliconflow', baseUrl:API_PRESETS.siliconflow.baseUrl, vision:API_PRESETS.siliconflow.vision, text:API_PRESETS.siliconflow.text, key:''},
+  settings:{ api:{provider:'ark', baseUrl:API_PRESETS.ark.baseUrl, vision:API_PRESETS.ark.vision, text:API_PRESETS.ark.text, key:''},
     pinHash:'', points:0, streak:{last:'',count:0}, activeId:'', fastMode:true },
   profiles:[], records:[], wrongs:[],
   unlocked:false,
@@ -624,7 +624,7 @@ function childBar(){
 }
 function apiBanner(){
   if(apiReady()) return '';
-  return '<div class="banner">⚠️ 还未配置 AI 批改接口，拍照批改/单题引导/变式出题暂不可用（口算闯关、错题本、周报统计不受影响）。<button class="btn sm yellow" data-act="nav" data-arg="settings" style="margin-top:6px">去配置（硅基流动·手机可用）</button></div>';
+  return '<div class="banner">⚠️ 还未配置 AI 批改接口，拍照批改/单题引导/变式出题暂不可用（口算闯关、错题本、周报统计不受影响）。<button class="btn sm yellow" data-act="nav" data-arg="settings" style="margin-top:6px">去配置（火山方舟·手机可用）</button></div>';
 }
 /* ---- 首次设置 ---- */
 function viewSetup(){
@@ -635,7 +635,7 @@ function viewSetup(){
   +'<label>所在地区（决定教材版本）</label><select id="su-region">'+REGIONS.map(function(r){ return '<option value="'+r.id+'">'+r.name+'</option>'; }).join('')+'</select>'
   +'<div class="notice">恩施地区已核实：小学数学人教、语文部编、英语人教PEP；初中数学人教、英语仁爱(科普)、物理/生物北师大。其他版本可在设置中手动改。</div>'
   +'<button class="btn block" style="margin-top:14px" data-act="setupDone">创建档案，开始使用</button></div>'
-  +'<div class="card"><div class="h2">批改能力从哪来？</div><p class="small">拍照批改调用多模态大模型接口。推荐<b>硅基流动 SiliconFlow</b>：允许浏览器直连、国内速度快，视觉模型 Qwen3-VL-8B 支持图片批改，新用户有代金券、之后约每页作业 1~2 分钱。在 cloud.siliconflow.cn 注册实名后创建 API Key，到「我的 → AI 接口」粘贴即可。智谱模型虽免费，但其接口不允许浏览器直连，手机网页用不了，故不作默认。也可以先用口算闯关等本地功能，稍后再配。</p></div>';
+  +'<div class="card"><div class="h2">批改能力从哪来？</div><p class="small">拍照批改调用多模态大模型接口。推荐<b>火山方舟（豆包视觉）</b>：支持 base64 图片、允许浏览器直连，手机网页拍照批改可用，新用户有免费额度。在 console.volcengine.com/ark 开通视觉模型并创建 API Key，到「我的 → AI 接口」粘贴即可。硅基流动文本模型可用但其 Qwen3-VL 视觉拒收 base64，手机网页批改会报 20015；智谱接口不允许浏览器直连。也可以先用口算闯关等本地功能，稍后再配。</p></div>';
 }
 /* ---- 首页 ---- */
 function viewHome(){
@@ -671,6 +671,7 @@ function viewGrade(){
   +(g.img&&!g.result?('<button class="btn block yellow" style="margin-top:12px" data-act="doGrade"'+(g.busy?' disabled':'')+'>'+(g.busy?'批改中…':'开始批改')+'</button>'+(g.busy?'<div class="notice" id="grade-live" style="margin-top:8px">已用时 0.0 秒 · 流式已识别 0 题</div>':'')):'')
   +'</div>';
   if(!apiReady()) html+=apiBanner();
+  if(S.settings.api.provider==='siliconflow') html+='<div class="banner">⚠️ 硅基流动 Qwen3-VL 视觉接口拒收 base64 图片（报 20015），手机网页拍照批改会失败。<button class="btn sm yellow" data-act="switchArk" style="margin-top:6px">一键切换火山方舟（收 base64·手机可用）</button></div>';
   if(g.result){
     if(g.result.error){ html+='<div class="card"><div class="h2">无法批改</div><p class="small">'+esc(g.result.message||'图片无法识别，请重拍。')+'</p></div>'; }
     else{
@@ -1069,6 +1070,12 @@ ACTIONS.toggleFast=async function(){
   S.settings.fastMode=(S.settings.fastMode===false);
   await saveSettings(); render();
   toast(S.settings.fastMode?'极速模式已开：紧凑+流式+缓存':'极速模式已关：一次性完整解析（较慢）');
+};
+ACTIONS.switchArk=async function(){
+  var p=API_PRESETS.ark;
+  S.settings.api={provider:'ark',baseUrl:p.baseUrl,vision:p.vision,text:p.text,key:''};
+  await saveSettings(); location.hash='#/settings'; render();
+  toast('已切换火山方舟：请到 console.volcengine.com/ark 开通视觉模型并创建 API Key 粘贴');
 };
 ACTIONS.gradeReset=function(){ S.grade={img:'',subject:S.grade.subject,result:null,busy:false}; render(); };
 ACTIONS.delRecord=function(arg){

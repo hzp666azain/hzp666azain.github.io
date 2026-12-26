@@ -227,7 +227,10 @@ function extractJSON(text){
   var a=t.indexOf('{'), b=t.lastIndexOf('}');
   if(a<0||b<=a) return null;
   try{ return JSON.parse(t.slice(a,b+1)); }catch(e){}
-  try{ return JSON.parse(t.slice(a,b+1).replace(/,\s*([}\]])/g,'$1')); }catch(e){ return null; }
+  try{ return JSON.parse(t.slice(a,b+1).replace(/,\s*([}\]])/g,'$1')); }catch(e){}
+  var ca=t.indexOf('['), cb=t.lastIndexOf(']');
+  if(ca>=0&&cb>ca){ try{ var arr=JSON.parse(t.slice(ca,cb+1)); if(Array.isArray(arr)) return {it:arr}; }catch(e){} }
+  return null;
 }
 function sha256(text){
   try{
@@ -478,7 +481,8 @@ async function apiChat(messages, opt){
   if(!resp.ok){ var txt=await resp.text(); var e3=new Error('接口返回 '+resp.status+'：'+txt.slice(0,200)); e3.code='http'; e3.status=resp.status; throw e3; }
   var j=await resp.json();
   if(!j.choices||!j.choices[0]) { var e4=new Error('接口返回格式异常'); e4.code='format'; throw e4; }
-  return j.choices[0].message.content;
+  var m0=j.choices[0].message||{};
+  return m0.content||m0.reasoning_content||'';
 }
 async function apiChatStream(messages, opt, onDelta){
   opt=opt||{};
@@ -493,16 +497,19 @@ async function apiChatStream(messages, opt, onDelta){
   }catch(err){ var e2=new Error('网络请求失败：可能是接口地址错误、网络不通，或该服务不允许浏览器直接调用（跨域限制）。可在设置中更换服务商。'); e2.code='network'; throw e2; }
   if(!resp.ok){ var txt=await resp.text(); var e3=new Error('接口返回 '+resp.status+'：'+txt.slice(0,200)); e3.code='http'; e3.status=resp.status; throw e3; }
   if(!resp.body || !resp.body.getReader){ var j0=await resp.json(); return (j0.choices&&j0.choices[0])?j0.choices[0].message.content:''; }
-  var reader=resp.body.getReader(); var dec=new TextDecoder(); var buf=''; var full='';
+  var reader=resp.body.getReader(); var dec=new TextDecoder(); var buf=''; var full=''; var raw='';
   while(true){
     var r=await reader.read(); if(r.done) break;
-    buf+=dec.decode(r.value,{stream:true});
+    var chunk=dec.decode(r.value,{stream:true}); raw+=chunk; buf+=chunk;
     var lines=buf.split('\n'); buf=lines.pop();
     for(var i=0;i<lines.length;i++){
       var ln=lines[i].trim(); if(!ln||ln.indexOf('data:')!==0) continue;
       var payload=ln.slice(5).trim(); if(payload==='[DONE]') continue;
       try{ var jj=JSON.parse(payload); var d=jj.choices&&jj.choices[0]&&jj.choices[0].delta; var piece=d&&(d.content||''); if(piece){ full+=piece; if(onDelta) onDelta(full); } }catch(e){}
     }
+  }
+  if(!full.trim()){
+    try{ var j1=JSON.parse(raw); var m1=j1.choices&&j1.choices[0]&&j1.choices[0].message; if(m1) return (m1.content||m1.reasoning_content||''); }catch(e){}
   }
   return full;
 }
@@ -1020,13 +1027,16 @@ ACTIONS.doGrade=async function(){
   try{
     var content;
     if(fast){
-      content=await apiChatStream(visionMsg(gradePromptFast(c,g.subject),g.img),{vision:true,maxTokens:900},function(acc){
+      content=await apiChatStream(visionMsg(gradePromptFast(c,g.subject),g.img),{vision:true,maxTokens:1600},function(acc){
         var m=acc.match(/\{[^{}]*\}/g)||[]; if(g.live) g.live.n=m.length;
       });
     } else {
       content=await apiChat(visionMsg(gradePrompt(c,g.subject),g.img),{vision:true,maxTokens:3500});
     }
     var j=extractJSON(content);
+    if(!j){
+      try{ content=await apiChat(visionMsg(gradePromptFast(c,g.subject),g.img),{vision:true,maxTokens:2000}); j=extractJSON(content); }catch(e2){}
+    }
     if(!j){ g.result={error:'parse',message:'AI 返回内容无法解析，请重试一次。'}; }
     else if(j.error){ g.result=j; }
     else{

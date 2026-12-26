@@ -168,8 +168,8 @@ var MATH_UNITS = {
 var VISION_PRESETS = {
   ark:{ name:'火山方舟（豆包视觉·推荐）', baseUrl:'https://ark.cn-beijing.volces.com/api/v3', model:'doubao-1-5-vision-pro-32k-250115',
     tip:'收 base64 图片、允许浏览器直连，手机拍照批改可用。console.volcengine.com/ark 开通视觉模型并建 Key；模型名填开通的模型 ID 或 ep- 接入点。新用户有免费额度。' },
-  siliconflow:{ name:'硅基流动（DeepSeek-VL2 视觉）', baseUrl:'https://api.siliconflow.cn/v1', model:'deepseek-ai/deepseek-vl2',
-    tip:'可用你已有的硅基流动 Key。视觉选 deepseek-ai/deepseek-vl2（收 base64）；注意 Qwen3-VL 网关拒收 base64 会报 20015，勿选。若平台已下线 vl2 请改火山方舟。' },
+  siliconflow:{ name:'硅基流动（DeepSeek-V4.1-Flash 视觉）', baseUrl:'https://api.siliconflow.cn/v1', model:'deepseek-ai/DeepSeek-V4.1-Flash',
+    tip:'可用你已有的硅基流动 Key。视觉为 deepseek-ai/DeepSeek-V4.1-Flash（多模态、收 base64、Flash 便宜快）。注意：deepseek-vl2 已下线、Qwen3-VL 拒收 base64 报 20015，均勿选。若该模型不可用可改填 Qwen/Qwen3.5-35B-A3B 或改火山方舟。' },
   custom:{ name:'自定义视觉（OpenAI 兼容）', baseUrl:'', model:'', tip:'填兼容 /chat/completions 且收 base64 图片的服务地址(含/v1)、视觉模型名、Key；需允许浏览器跨域。' }
 };
 var TEXT_PRESETS = {
@@ -642,7 +642,7 @@ function viewSetup(){
   +'<label>所在地区（决定教材版本）</label><select id="su-region">'+REGIONS.map(function(r){ return '<option value="'+r.id+'">'+r.name+'</option>'; }).join('')+'</select>'
   +'<div class="notice">恩施地区已核实：小学数学人教、语文部编、英语人教PEP；初中数学人教、英语仁爱(科普)、物理/生物北师大。其他版本可在设置中手动改。</div>'
   +'<button class="btn block" style="margin-top:14px" data-act="setupDone">创建档案，开始使用</button></div>'
-  +'<div class="card"><div class="h2">批改能力从哪来？</div><p class="small">双通道：<b>视觉接口</b>负责拍照批改/识题，推荐火山方舟（豆包视觉）或硅基流动的 DeepSeek-VL2，二者收 base64、允许浏览器直连；<b>文本接口</b>负责变式出题/学习建议，推荐 DeepSeek 官方（deepseek-chat，实测允许浏览器直连）。到「我的」分别粘贴两个 Key 即可。硅基流动 Qwen3-VL 视觉拒收 base64 会报 20015，勿选；智谱不允许浏览器直连。也可以先用口算闯关等本地功能，稍后再配。</p></div>';
+  +'<div class="card"><div class="h2">批改能力从哪来？</div><p class="small">双通道：<b>视觉接口</b>负责拍照批改/识题，推荐火山方舟（豆包视觉）或硅基流动的 DeepSeek-V4.1-Flash，二者收 base64、允许浏览器直连；<b>文本接口</b>负责变式出题/学习建议，推荐 DeepSeek 官方（deepseek-chat，实测允许浏览器直连）。到「我的」分别粘贴两个 Key 即可。硅基流动 Qwen3-VL 视觉拒收 base64 会报 20015，勿选；智谱不允许浏览器直连。也可以先用口算闯关等本地功能，稍后再配。</p></div>';
 }
 /* ---- 首页 ---- */
 function viewHome(){
@@ -1448,10 +1448,11 @@ async function boot(){
     await DB.open();
     var st=await DB.get('kv','settings');
     if(st){ S.settings=Object.assign(S.settings,st);
-      if(st.api){ S.settings.vision={provider:st.api.provider||'ark',baseUrl:st.api.baseUrl||'',model:(st.api.provider==='siliconflow'?'deepseek-ai/deepseek-vl2':(st.api.vision||'')),key:st.api.key||''};
+      if(st.api){ S.settings.vision={provider:st.api.provider||'ark',baseUrl:st.api.baseUrl||'',model:(st.api.provider==='siliconflow'?VISION_PRESETS.siliconflow.model:(st.api.vision||'')),key:st.api.key||''};
         S.settings.text={provider:st.api.provider||'deepseek',baseUrl:st.api.baseUrl||'',model:st.api.text||'',key:st.api.key||''}; delete S.settings.api; }
       S.settings.vision=Object.assign({provider:'ark',baseUrl:VISION_PRESETS.ark.baseUrl,model:VISION_PRESETS.ark.model,key:''},S.settings.vision||{});
       S.settings.text=Object.assign({provider:'deepseek',baseUrl:TEXT_PRESETS.deepseek.baseUrl,model:TEXT_PRESETS.deepseek.model,key:''},S.settings.text||{});
+      if(S.settings.vision.provider==='siliconflow' && /deepseek-vl2|Qwen3-VL/i.test(S.settings.vision.model||'')) S.settings.vision.model=VISION_PRESETS.siliconflow.model;
     }
     S.profiles=await DB.all('profiles');
     if(S.profiles.length&&!activeChild()) S.settings.activeId=S.profiles[0].id;

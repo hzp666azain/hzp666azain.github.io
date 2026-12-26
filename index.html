@@ -165,19 +165,25 @@ var MATH_UNITS = {
  8:{上:['三角形','全等三角形','轴对称','整式的乘法与因式分解','分式'],下:['二次根式','勾股定理','平行四边形','一次函数','数据的分析']},
  9:{上:['一元二次方程','二次函数','旋转','圆','概率初步'],下:['反比例函数','相似','锐角三角函数','投影与视图']}
 };
-var API_PRESETS = {
-  siliconflow:{ name:'硅基流动 SiliconFlow（文本可用·视觉受限）', baseUrl:'https://api.siliconflow.cn/v1', vision:'Qwen/Qwen3-VL-8B-Instruct', text:'Qwen/Qwen3-8B',
-    tip:'⚠️ 实测其 Qwen3-VL 视觉网关拒收 base64 图片（报 20015 invalid image url），手机网页拍照批改会失败；文本出题/建议仍可用。拍照批改请切换火山方舟或 OpenRouter（二者收 base64 且允许浏览器直连）。' },
-  zhipu:{ name:'智谱开放平台（模型免费，但需代理）', baseUrl:'https://open.bigmodel.cn/api/paas/v4', vision:'glm-4.6v-flash', text:'glm-4.7-flash',
-    tip:'⚠️ 智谱接口不允许浏览器跨域直连，在本网页内直接调用会报「网络请求失败」。模型虽免费，但手机网页使用需自建 CORS 代理转发，较麻烦；推荐改用火山方舟。' },
-  ark:{ name:'火山方舟（豆包视觉·推荐·手机可用）', baseUrl:'https://ark.cn-beijing.volces.com/api/v3', vision:'doubao-1-5-vision-pro-32k-250115', text:'doubao-1-5-lite-32k-250115',
-    tip:'打开 console.volcengine.com/ark 开通模型 → 创建 API Key → 粘贴。支持 base64 图片、允许浏览器直连，手机网页拍照批改可用。模型名填你开通的模型 ID 或 ep- 开头的推理接入点 ID，按量计费（新用户有免费额度）。' },
-  custom:{ name:'自定义（OpenAI 兼容接口）', baseUrl:'', vision:'', text:'', tip:'填写兼容 OpenAI /chat/completions 的服务地址（含 /v1）、视觉与文本模型名、密钥。需服务端允许浏览器跨域调用。' }
+var VISION_PRESETS = {
+  ark:{ name:'火山方舟（豆包视觉·推荐）', baseUrl:'https://ark.cn-beijing.volces.com/api/v3', model:'doubao-1-5-vision-pro-32k-250115',
+    tip:'收 base64 图片、允许浏览器直连，手机拍照批改可用。console.volcengine.com/ark 开通视觉模型并建 Key；模型名填开通的模型 ID 或 ep- 接入点。新用户有免费额度。' },
+  siliconflow:{ name:'硅基流动（DeepSeek-VL2 视觉）', baseUrl:'https://api.siliconflow.cn/v1', model:'deepseek-ai/deepseek-vl2',
+    tip:'可用你已有的硅基流动 Key。视觉选 deepseek-ai/deepseek-vl2（收 base64）；注意 Qwen3-VL 网关拒收 base64 会报 20015，勿选。若平台已下线 vl2 请改火山方舟。' },
+  custom:{ name:'自定义视觉（OpenAI 兼容）', baseUrl:'', model:'', tip:'填兼容 /chat/completions 且收 base64 图片的服务地址(含/v1)、视觉模型名、Key；需允许浏览器跨域。' }
+};
+var TEXT_PRESETS = {
+  deepseek:{ name:'DeepSeek 官方（推荐·文本）', baseUrl:'https://api.deepseek.com/v1', model:'deepseek-chat',
+    tip:'允许浏览器直连（实测跨域通过）。纯文本模型，负责变式出题/学习建议/周报建议；无视觉不能拍照批改。platform.deepseek.com 建 Key；深度推理可改 deepseek-reasoner。' },
+  siliconflow:{ name:'硅基流动（文本）', baseUrl:'https://api.siliconflow.cn/v1', model:'Qwen/Qwen3-8B', tip:'文本出题/建议可用，允许浏览器直连。' },
+  ark:{ name:'火山方舟（文本）', baseUrl:'https://ark.cn-beijing.volces.com/api/v3', model:'doubao-1-5-lite-32k-250115', tip:'文本出题/建议，允许浏览器直连。' },
+  custom:{ name:'自定义文本（OpenAI 兼容）', baseUrl:'', model:'', tip:'填兼容 /chat/completions 的服务地址(含/v1)、文本模型名、Key；需允许浏览器跨域。' }
 };
 
 /* ================= 全局状态 ================= */
 var S = {
-  settings:{ api:{provider:'ark', baseUrl:API_PRESETS.ark.baseUrl, vision:API_PRESETS.ark.vision, text:API_PRESETS.ark.text, key:''},
+  settings:{ vision:{provider:'ark', baseUrl:VISION_PRESETS.ark.baseUrl, model:VISION_PRESETS.ark.model, key:''},
+    text:{provider:'deepseek', baseUrl:TEXT_PRESETS.deepseek.baseUrl, model:TEXT_PRESETS.deepseek.model, key:''},
     pinHash:'', points:0, streak:{last:'',count:0}, activeId:'', fastMode:true },
   profiles:[], records:[], wrongs:[],
   unlocked:false,
@@ -456,12 +462,13 @@ async function loadChildData(){
 }
 
 /* ================= AI 接口层 ================= */
-function apiReady(){ var a=S.settings.api; return !!(a.key && a.baseUrl && a.vision); }
+function apiReady(){ var a=S.settings.vision; return !!(a.key && a.baseUrl && a.model); }
+function apiTextReady(){ var a=S.settings.text; return !!(a.key && a.baseUrl && a.model); }
 async function apiChat(messages, opt){
   opt=opt||{};
-  var a=S.settings.api;
+  var a=opt.vision?S.settings.vision:S.settings.text;
   if(!a.key) { var e=new Error('未配置 API 密钥'); e.code='nokey'; throw e; }
-  var model=opt.vision?a.vision:a.text;
+  var model=a.model;
   var url=a.baseUrl.replace(/\/+$/,'')+'/chat/completions';
   var resp;
   try{
@@ -475,9 +482,9 @@ async function apiChat(messages, opt){
 }
 async function apiChatStream(messages, opt, onDelta){
   opt=opt||{};
-  var a=S.settings.api;
+  var a=opt.vision?S.settings.vision:S.settings.text;
   if(!a.key){ var e=new Error('未配置 API 密钥'); e.code='nokey'; throw e; }
-  var model=opt.vision?a.vision:a.text;
+  var model=a.model;
   var url=a.baseUrl.replace(/\/+$/,'')+'/chat/completions';
   var resp;
   try{
@@ -635,7 +642,7 @@ function viewSetup(){
   +'<label>所在地区（决定教材版本）</label><select id="su-region">'+REGIONS.map(function(r){ return '<option value="'+r.id+'">'+r.name+'</option>'; }).join('')+'</select>'
   +'<div class="notice">恩施地区已核实：小学数学人教、语文部编、英语人教PEP；初中数学人教、英语仁爱(科普)、物理/生物北师大。其他版本可在设置中手动改。</div>'
   +'<button class="btn block" style="margin-top:14px" data-act="setupDone">创建档案，开始使用</button></div>'
-  +'<div class="card"><div class="h2">批改能力从哪来？</div><p class="small">拍照批改调用多模态大模型接口。推荐<b>火山方舟（豆包视觉）</b>：支持 base64 图片、允许浏览器直连，手机网页拍照批改可用，新用户有免费额度。在 console.volcengine.com/ark 开通视觉模型并创建 API Key，到「我的 → AI 接口」粘贴即可。硅基流动文本模型可用但其 Qwen3-VL 视觉拒收 base64，手机网页批改会报 20015；智谱接口不允许浏览器直连。也可以先用口算闯关等本地功能，稍后再配。</p></div>';
+  +'<div class="card"><div class="h2">批改能力从哪来？</div><p class="small">双通道：<b>视觉接口</b>负责拍照批改/识题，推荐火山方舟（豆包视觉）或硅基流动的 DeepSeek-VL2，二者收 base64、允许浏览器直连；<b>文本接口</b>负责变式出题/学习建议，推荐 DeepSeek 官方（deepseek-chat，实测允许浏览器直连）。到「我的」分别粘贴两个 Key 即可。硅基流动 Qwen3-VL 视觉拒收 base64 会报 20015，勿选；智谱不允许浏览器直连。也可以先用口算闯关等本地功能，稍后再配。</p></div>';
 }
 /* ---- 首页 ---- */
 function viewHome(){
@@ -671,7 +678,6 @@ function viewGrade(){
   +(g.img&&!g.result?('<button class="btn block yellow" style="margin-top:12px" data-act="doGrade"'+(g.busy?' disabled':'')+'>'+(g.busy?'批改中…':'开始批改')+'</button>'+(g.busy?'<div class="notice" id="grade-live" style="margin-top:8px">已用时 0.0 秒 · 流式已识别 0 题</div>':'')):'')
   +'</div>';
   if(!apiReady()) html+=apiBanner();
-  if(S.settings.api.provider==='siliconflow') html+='<div class="banner">⚠️ 硅基流动 Qwen3-VL 视觉接口拒收 base64 图片（报 20015），手机网页拍照批改会失败。<button class="btn sm yellow" data-act="switchArk" style="margin-top:6px">一键切换火山方舟（收 base64·手机可用）</button></div>';
   if(g.result){
     if(g.result.error){ html+='<div class="card"><div class="h2">无法批改</div><p class="small">'+esc(g.result.message||'图片无法识别，请重拍。')+'</p></div>'; }
     else{
@@ -785,7 +791,7 @@ function viewPractice(wid){
   +'<div class="card"><div class="small muted">原题</div><div style="font-weight:600">'+esc(w.question)+'</div></div>';
   if(!p||p.wid!==wid){
     html+='<div class="card"><p class="small">将生成 4 道同知识点、换数字/情境的题，练到连续答对为止。'+(w.variants&&w.variants.length?'（已缓存上次题目，可直接开始）':'')+'</p>'
-    +(apiReady()?'':'<div class="notice">需要先在「我的」中配置 AI 接口才能出题。</div>')
+    +(apiTextReady()?'':'<div class="notice">需要先在「我的」中配置文本接口才能出题。</div>')
     +'<button class="btn block yellow" style="margin-top:10px" data-act="practiceStart" data-arg="'+wid+'">'+(w.variants&&w.variants.length?'开始练习':'生成变式题并开始')+'</button></div>';
     return html;
   }
@@ -864,13 +870,14 @@ function viewReport(){
   +'<div class="h2" style="margin-top:10px">高频错误知识点</div>'+knowRows+'</div>'
   +'<div class="card"><div class="h2">📌 本周学习建议</div>'+advice.map(function(a){ return '<p class="small" style="margin-bottom:8px">• '+esc(a)+'</p>'; }).join('');
   if(S.report.ai) html+='<div class="hr"></div><div class="h2">🤖 AI 深度建议</div><p class="small" style="white-space:pre-wrap">'+esc(S.report.ai)+'</p>';
-  html+='<div class="row" style="margin-top:8px"><button class="btn sm ghost" data-act="aiAdvice"'+(apiReady()?'':' disabled')+'>生成 AI 深度建议</button><button class="btn sm ghost" data-act="printReport">🖨 打印周报</button></div>'
-  +(apiReady()?'':'<div class="notice">AI 深度建议需配置接口；以上本地统计与建议不需要联网。</div>')+'</div>';
+  html+='<div class="row" style="margin-top:8px"><button class="btn sm ghost" data-act="aiAdvice"'+(apiTextReady()?'':' disabled')+'>生成 AI 深度建议</button><button class="btn sm ghost" data-act="printReport">🖨 打印周报</button></div>'
+  +(apiTextReady()?'':'<div class="notice">AI 深度建议需配置文本接口；以上本地统计与建议不需要联网。</div>')+'</div>';
   return html;
 }
 /* ---- 设置 / 我的 ---- */
 function viewSettings(){
-  var a=S.settings.api; var preset=API_PRESETS[a.provider]||API_PRESETS.custom;
+  var v=S.settings.vision; var t=S.settings.text;
+  var vp=VISION_PRESETS[v.provider]||VISION_PRESETS.custom; var tp=TEXT_PRESETS[t.provider]||TEXT_PRESETS.custom;
   var children=S.profiles.map(function(p){
     return '<div class="kv"><span><b>'+esc(p.name)+'</b> <span class="muted">'+gradeName(p.grade)+' · '+esc((REGIONS.find(function(r){return r.id===p.region;})||{name:''}).name)+'</span></span>'
     +'<span><button class="btn sm ghost" data-act="editChild" data-arg="'+p.id+'">编辑</button> <button class="btn sm red" data-act="delChild" data-arg="'+p.id+'">删除</button></span></div>';
@@ -878,16 +885,23 @@ function viewSettings(){
   return topbar('我的 · 设置')
   +'<div class="card"><div class="h2">👧 孩子档案</div>'+children
   +'<button class="btn sm ghost" style="margin-top:8px" data-act="addChild">＋ 添加孩子</button></div>'
-  +'<div class="card"><div class="h2">🤖 AI 批改接口</div>'
-  +'<label>服务商</label><select data-change="apiProvider">'+Object.keys(API_PRESETS).map(function(k){ return '<option value="'+k+'"'+(a.provider===k?' selected':'')+'>'+API_PRESETS[k].name+'</option>'; }).join('')+'</select>'
-  +'<div class="notice">'+esc(preset.tip)+'</div>'
-  +'<label>接口地址</label><input id="api-base" value="'+esc(a.baseUrl)+'" placeholder="https://.../v1">'
-  +'<label>视觉模型（批改/识题）</label><input id="api-vision" value="'+esc(a.vision)+'">'
-  +'<label>文本模型（出题/建议）</label><input id="api-text" value="'+esc(a.text)+'">'
-  +'<label>API Key（只保存在本机）</label><input id="api-key" type="password" value="'+esc(a.key)+'" placeholder="粘贴密钥">'
-  +'<div class="row" style="margin-top:12px"><button class="btn grow" data-act="saveApi">保存</button><button class="btn ghost grow" data-act="testApi">测试连接</button></div>'
+  +'<div class="card"><div class="h2">📷 视觉接口（拍照批改/识题）</div>'
+  +'<label>服务商</label><select data-change="visionProvider">'+Object.keys(VISION_PRESETS).map(function(k){ return '<option value="'+k+'"'+(v.provider===k?' selected':'')+'>'+VISION_PRESETS[k].name+'</option>'; }).join('')+'</select>'
+  +'<div class="notice">'+esc(vp.tip)+'</div>'
+  +'<label>接口地址</label><input id="v-base" value="'+esc(v.baseUrl)+'" placeholder="https://.../v1">'
+  +'<label>视觉模型</label><input id="v-model" value="'+esc(v.model)+'">'
+  +'<label>API Key（只保存在本机）</label><input id="v-key" type="password" value="'+esc(v.key)+'" placeholder="粘贴密钥">'
+  +'<div class="row" style="margin-top:12px"><button class="btn grow" data-act="saveVision">保存</button><button class="btn ghost grow" data-act="testVision">测试连接</button></div>'
+  +'<div id="v-test-result" class="small" style="margin-top:6px"></div></div>'
+  +'<div class="card"><div class="h2">✍️ 文本接口（出题/建议）</div>'
+  +'<label>服务商</label><select data-change="textProvider">'+Object.keys(TEXT_PRESETS).map(function(k){ return '<option value="'+k+'"'+(t.provider===k?' selected':'')+'>'+TEXT_PRESETS[k].name+'</option>'; }).join('')+'</select>'
+  +'<div class="notice">'+esc(tp.tip)+'</div>'
+  +'<label>接口地址</label><input id="t-base" value="'+esc(t.baseUrl)+'" placeholder="https://.../v1">'
+  +'<label>文本模型</label><input id="t-model" value="'+esc(t.model)+'">'
+  +'<label>API Key（只保存在本机）</label><input id="t-key" type="password" value="'+esc(t.key)+'" placeholder="粘贴密钥">'
+  +'<div class="row" style="margin-top:12px"><button class="btn grow" data-act="saveText">保存</button><button class="btn ghost grow" data-act="testText">测试连接</button></div>'
   +'<div class="row wrap" style="margin-top:10px"><button class="btn sm '+(S.settings.fastMode!==false?'':'ghost')+'" data-act="toggleFast">极速模式：'+(S.settings.fastMode!==false?'开':'关')+'</button><span class="muted small grow">开=紧凑结果+流式+同图缓存（重复照片&lt;0.1秒返回），错因解析按需点开；关=一次性完整解析（较慢）。</span></div>'
-  +'<div id="api-test-result" class="small" style="margin-top:6px"></div></div>'
+  +'<div id="t-test-result" class="small" style="margin-top:6px"></div></div>'
   +'<div class="card"><div class="h2">🔒 家长锁</div><p class="small muted">开启后，完整答案与解析需要家长密码才能查看，防止孩子直接抄答案。密码只存本机。</p>'
   +'<div class="row" style="margin-top:8px"><button class="btn sm ghost" data-act="setPin">'+(S.settings.pinHash?'修改密码':'设置密码')+'</button>'
   +(S.settings.pinHash?'<button class="btn sm red" data-act="clearPin">关闭家长锁</button>':'')+'</div></div>'
@@ -1072,10 +1086,10 @@ ACTIONS.toggleFast=async function(){
   toast(S.settings.fastMode?'极速模式已开：紧凑+流式+缓存':'极速模式已关：一次性完整解析（较慢）');
 };
 ACTIONS.switchArk=async function(){
-  var p=API_PRESETS.ark;
-  S.settings.api={provider:'ark',baseUrl:p.baseUrl,vision:p.vision,text:p.text,key:''};
+  var p=VISION_PRESETS.ark;
+  S.settings.vision={provider:'ark',baseUrl:p.baseUrl,model:p.model,key:''};
   await saveSettings(); location.hash='#/settings'; render();
-  toast('已切换火山方舟：请到 console.volcengine.com/ark 开通视觉模型并创建 API Key 粘贴');
+  toast('视觉已切换火山方舟：请到 console.volcengine.com/ark 创建 API Key 粘贴');
 };
 ACTIONS.gradeReset=function(){ S.grade={img:'',subject:S.grade.subject,result:null,busy:false}; render(); };
 ACTIONS.delRecord=function(arg){
@@ -1126,7 +1140,7 @@ ACTIONS.practiceStart=async function(arg){
   var w=S.wrongs.find(function(x){return x.id===arg;}); if(!w) return;
   var c=activeChild();
   if(!w.variants||!w.variants.length){
-    if(!apiReady()){ toast('请先配置 AI 接口'); return; }
+    if(!apiTextReady()){ toast('请先在「我的」配置文本接口'); return; }
     loading(true,'出 4 道变式题…');
     try{
       var content=await apiChat([{role:'user',content:variantPrompt(c,w)}],{vision:false,maxTokens:2000});
@@ -1251,24 +1265,37 @@ ACTIONS.printReport=function(){
   +(S.report.ai?('<p><b>AI 深度建议：</b>'+esc(S.report.ai)+'</p>'):''));
 };
 /* ---- 设置 ---- */
-ACTIONS.saveApi=async function(){
-  var a=S.settings.api;
-  a.baseUrl=(document.getElementById('api-base').value||'').trim();
-  a.vision=(document.getElementById('api-vision').value||'').trim();
-  a.text=(document.getElementById('api-text').value||'').trim();
-  a.key=(document.getElementById('api-key').value||'').trim();
-  await saveSettings(); toast('已保存'); render();
+ACTIONS.saveVision=async function(){
+  var a=S.settings.vision;
+  a.baseUrl=(document.getElementById('v-base').value||'').trim();
+  a.model=(document.getElementById('v-model').value||'').trim();
+  a.key=(document.getElementById('v-key').value||'').trim();
+  await saveSettings(); toast('视觉接口已保存'); render();
 };
-ACTIONS.testApi=async function(){
-  await ACTIONS.saveApi();
-  var el=document.getElementById('api-test-result');
+ACTIONS.testVision=async function(){
+  await ACTIONS.saveVision();
+  var el=document.getElementById('v-test-result');
+  el.textContent='测试中…';
+  try{
+    var content=await apiChat([{role:'user',content:'请只回复两个字：正常'}],{vision:true,maxTokens:20});
+    el.innerHTML='<span style="color:var(--green)">✓ 视觉连接正常：'+esc(String(content).slice(0,40))+'</span>';
+  }catch(e){ el.innerHTML='<span style="color:var(--red)">✗ '+esc(e.message||'失败')+'</span>'; }
+};
+ACTIONS.saveText=async function(){
+  var a=S.settings.text;
+  a.baseUrl=(document.getElementById('t-base').value||'').trim();
+  a.model=(document.getElementById('t-model').value||'').trim();
+  a.key=(document.getElementById('t-key').value||'').trim();
+  await saveSettings(); toast('文本接口已保存'); render();
+};
+ACTIONS.testText=async function(){
+  await ACTIONS.saveText();
+  var el=document.getElementById('t-test-result');
   el.textContent='测试中…';
   try{
     var content=await apiChat([{role:'user',content:'请只回复两个字：正常'}],{vision:false,maxTokens:20});
-    el.innerHTML='<span style="color:var(--green)">✓ 连接正常：'+esc(String(content).slice(0,40))+'</span>';
-  }catch(e){
-    el.innerHTML='<span style="color:var(--red)">✗ '+esc(e.message||'失败')+'</span>';
-  }
+    el.innerHTML='<span style="color:var(--green)">✓ 文本连接正常：'+esc(String(content).slice(0,40))+'</span>';
+  }catch(e){ el.innerHTML='<span style="color:var(--red)">✗ '+esc(e.message||'失败')+'</span>'; }
 };
 ACTIONS.setPin=function(){
   openModal('<div class="h2">设置家长密码</div><p class="small muted">4~8 位数字，只有本机知道。查看完整答案/解析时需要输入。</p>'
@@ -1289,7 +1316,7 @@ ACTIONS.clearPin=function(){
 ACTIONS.clearPinOk=async function(){ S.settings.pinHash=''; S.unlocked=false; await saveSettings(); closeModal(); render(); toast('家长锁已关闭'); };
 ACTIONS.exportData=async function(){
   var data={ app:'panda-study', version:1, exportedAt:Date.now(),
-    profiles:S.profiles, settings:Object.assign({},S.settings,{api:Object.assign({},S.settings.api,{key:''})}),
+    profiles:S.profiles, settings:Object.assign({},S.settings,{vision:Object.assign({},S.settings.vision,{key:''}),text:Object.assign({},S.settings.text,{key:''})}),
     records:await DB.all('records'), wrongs:await DB.all('wrongs') };
   var blob=new Blob([JSON.stringify(data)],{type:'application/json'});
   var a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='熊猫学伴备份_'+todayStr()+'.json';
@@ -1310,7 +1337,10 @@ async function onImport(ev){
       for(var i=0;i<(data.profiles||[]).length;i++) await DB.put('profiles',data.profiles[i]);
       for(var j=0;j<(data.records||[]).length;j++) await DB.put('records',data.records[j]);
       for(var k=0;k<(data.wrongs||[]).length;k++) await DB.put('wrongs',data.wrongs[k]);
-      if(data.settings){ var key=S.settings.api.key; S.settings=data.settings; S.settings.api.key=S.settings.api.key||key; await saveSettings(); }
+      if(data.settings){ var vk=S.settings.vision.key, tk=S.settings.text.key; S.settings=data.settings;
+        S.settings.vision=Object.assign({provider:'ark',baseUrl:VISION_PRESETS.ark.baseUrl,model:VISION_PRESETS.ark.model,key:''},S.settings.vision||{});
+        S.settings.text=Object.assign({provider:'deepseek',baseUrl:TEXT_PRESETS.deepseek.baseUrl,model:TEXT_PRESETS.deepseek.model,key:''},S.settings.text||{});
+        S.settings.vision.key=S.settings.vision.key||vk; S.settings.text.key=S.settings.text.key||tk; await saveSettings(); }
       S.profiles=await DB.all('profiles'); await loadChildData();
       closeModal(); loading(false); render(); toast('导入完成');
     });
@@ -1364,9 +1394,14 @@ var CHANGES={
   gradeSubject:function(v){ S.grade.subject=v; },
   wSubject:function(v){ S.wrongFilter.subject=v; render(); },
   wQuery:function(v){ S.wrongFilter.q=v; render(); },
-  apiProvider:async function(v){
-    var p=API_PRESETS[v]; var a=S.settings.api;
-    a.provider=v; if(p&&v!=='custom'){ a.baseUrl=p.baseUrl; a.vision=p.vision; a.text=p.text; }
+  visionProvider:async function(v){
+    var p=VISION_PRESETS[v]; var a=S.settings.vision;
+    a.provider=v; if(p&&v!=='custom'){ a.baseUrl=p.baseUrl; a.model=p.model; }
+    await saveSettings(); render();
+  },
+  textProvider:async function(v){
+    var p=TEXT_PRESETS[v]; var a=S.settings.text;
+    a.provider=v; if(p&&v!=='custom'){ a.baseUrl=p.baseUrl; a.model=p.model; }
     await saveSettings(); render();
   }
 };
@@ -1412,7 +1447,12 @@ async function boot(){
   try{
     await DB.open();
     var st=await DB.get('kv','settings');
-    if(st){ S.settings=Object.assign(S.settings,st); S.settings.api=Object.assign({provider:'siliconflow',baseUrl:API_PRESETS.siliconflow.baseUrl,vision:API_PRESETS.siliconflow.vision,text:API_PRESETS.siliconflow.text,key:''},st.api||{}); }
+    if(st){ S.settings=Object.assign(S.settings,st);
+      if(st.api){ S.settings.vision={provider:st.api.provider||'ark',baseUrl:st.api.baseUrl||'',model:(st.api.provider==='siliconflow'?'deepseek-ai/deepseek-vl2':(st.api.vision||'')),key:st.api.key||''};
+        S.settings.text={provider:st.api.provider||'deepseek',baseUrl:st.api.baseUrl||'',model:st.api.text||'',key:st.api.key||''}; delete S.settings.api; }
+      S.settings.vision=Object.assign({provider:'ark',baseUrl:VISION_PRESETS.ark.baseUrl,model:VISION_PRESETS.ark.model,key:''},S.settings.vision||{});
+      S.settings.text=Object.assign({provider:'deepseek',baseUrl:TEXT_PRESETS.deepseek.baseUrl,model:TEXT_PRESETS.deepseek.model,key:''},S.settings.text||{});
+    }
     S.profiles=await DB.all('profiles');
     if(S.profiles.length&&!activeChild()) S.settings.activeId=S.profiles[0].id;
     await loadChildData();

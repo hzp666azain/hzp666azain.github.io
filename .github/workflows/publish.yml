@@ -1,0 +1,26 @@
+name: publish app
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  fetch:
+    if: github.event.head_commit.message != 'auto: publish app html'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch clean app html
+        run: |
+          curl -fsSL "https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/QylFbJXL2ohDslxmwgXczVcDnGe" -o index.html
+          test -s index.html
+      - name: Commit and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add index.html
+          git commit -m "auto: publish app html"
+          git push
